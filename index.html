@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Gomoku Arena — Five in a Row</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <h1 class="brand-title">GOMOKU</h1>
+          <p id="status-line" class="status-line">Black's turn · Five in a row wins</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div id="streak-pill" class="pill" title="Win streak">Streak: 0</div>
+        <button id="btn-music" type="button" class="icon-btn" aria-label="Toggle music" title="Musicbox">♪</button>
+        <button id="btn-sound" type="button" class="icon-btn active" aria-label="Toggle sound" title="Sound SFX">🔊</button>
+      </div>
+    </header>
+
+    <main class="stage-layout">
+      <section class="board-stage" aria-label="Gomoku board">
+        <div id="board-wrap" class="board-wrap">
+          <canvas id="board-canvas"></canvas>
+          <div id="winner-banner" class="winner-banner hidden" role="status" aria-live="polite">
+            <p id="winner-title" class="winner-title">Black Wins!</p>
+            <p id="winner-sub" class="winner-sub">5 in a row</p>
+            <div class="winner-actions">
+              <button id="btn-banner-rematch" type="button" class="primary-btn">Rematch</button>
+              <button id="btn-banner-close" type="button" class="ghost-btn">View Board</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <div class="mode-tabs" role="tablist" aria-label="Game mode">
+          <button type="button" class="tab-btn active" data-mode="ai" role="tab" aria-selected="true">Solo AI</button>
+          <button type="button" class="tab-btn" data-mode="local" role="tab" aria-selected="false">Local 2P</button>
+          <button type="button" class="tab-btn" data-mode="online" role="tab" aria-selected="false">Online</button>
+        </div>
+
+        <div class="players-card">
+          <div id="card-p1" class="player-row active-turn">
+            <span class="stone-badge black"></span>
+            <span id="p1-name" class="player-name">You (Black)</span>
+            <span id="p1-tag" class="player-tag">TURN</span>
+          </div>
+          <div id="card-p2" class="player-row">
+            <span class="stone-badge white"></span>
+            <span id="p2-name" class="player-name">AI (White)</span>
+            <span id="p2-tag" class="player-tag"></span>
+          </div>
+        </div>
+
+        <div id="panel-ai" class="control-card">
+          <div class="row-between">
+            <span class="label">AI Difficulty</span>
+            <div class="seg-group" id="ai-diff-group">
+              <button type="button" class="seg-btn" data-diff="easy">Easy</button>
+              <button type="button" class="seg-btn active" data-diff="medium">Med</button>
+              <button type="button" class="seg-btn" data-diff="hard">Hard</button>
+            </div>
+          </div>
+          <div class="action-grid">
+            <button id="btn-hint" type="button" class="accent-btn">★ AI Hint (Ad)</button>
+            <button id="btn-undo" type="button" class="ghost-btn">Undo</button>
+          </div>
+        </div>
+
+        <div id="panel-online" class="control-card hidden">
+          <div class="row-between">
+            <span id="mp-status" class="mp-badge offline">Offline</span>
+            <span id="mp-spec-count" class="spec-badge hidden">0 watching</span>
+          </div>
+          <div class="online-inputs">
+            <input id="mp-name" type="text" maxlength="20" placeholder="Your nickname" class="text-input" />
+            <div class="action-grid">
+              <button id="btn-quick-match" type="button" class="primary-btn">Quick Match</button>
+              <button id="btn-create-room" type="button" class="ghost-btn">Private Room</button>
+            </div>
+            <div class="join-row">
+              <input id="mp-room-input" type="text" maxlength="8" placeholder="Room code" class="text-input code-input" />
+              <button id="btn-join-room" type="button" class="ghost-btn">Join</button>
+              <button id="btn-spectate-room" type="button" class="ghost-btn">Watch</button>
+            </div>
+            <div id="mp-room-banner" class="room-banner hidden">
+              <span class="label">Room</span>
+              <input id="mp-active-code" type="text" readonly class="code-readonly" />
+              <button id="btn-leave-room" type="button" class="tiny-btn">Leave</button>
+            </div>
+          </div>
+
+          <div id="chat-box" class="chat-box hidden">
+            <div id="chat-log" class="chat-log"></div>
+            <form id="chat-form" class="chat-form">
+              <input id="chat-input" type="text" maxlength="160" placeholder="Say gg..." class="text-input" />
+              <button type="submit" class="tiny-btn">Send</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="bottom-actions">
+          <button id="btn-new-game" type="button" class="primary-btn full-width">New Match</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="./audio.js"></script>
+  <script src="./ai.js"></script>
+  <script src="./sdk.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>
