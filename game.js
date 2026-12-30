@@ -277,7 +277,7 @@
         if (!rapfiPendingResolve) return;
         rapfiPendingResolve = null;
         resolve(window.GomokuAI.pickBestMove(board, SIZE, aiMark, "hard"));
-      }, 2500);
+      }, 2200);
 
       rapfiPendingResolve = function (res) {
         window.clearTimeout(timer);
@@ -285,21 +285,30 @@
         else resolve(window.GomokuAI.pickBestMove(board, SIZE, aiMark, "hard"));
       };
 
-      const oppMark = aiMark === 1 ? 2 : 1;
-      rapfiSend("INFO max_node " + cfg.maxNode);
-      rapfiSend("INFO max_depth " + cfg.maxDepth);
-      rapfiSend("INFO timeout_turn " + cfg.timeoutTurn);
-      rapfiSend("INFO timeout_match 0");
-      rapfiSend("INFO time_left 999999");
-      rapfiSend("BOARD");
-      for (let y = 0; y < SIZE; y++) {
-        for (let x = 0; x < SIZE; x++) {
-          const v = board[y * SIZE + x];
-          if (v === aiMark) rapfiSend(x + "," + y + ",1");
-          else if (v === oppMark) rapfiSend(x + "," + y + ",2");
+      try {
+        const oppMark = aiMark === 1 ? 2 : 1;
+        rapfiSend("RESTART");
+        rapfiSend("INFO max_node " + cfg.maxNode);
+        rapfiSend("INFO max_depth " + cfg.maxDepth);
+        rapfiSend("INFO timeout_turn " + cfg.timeoutTurn);
+        rapfiSend("INFO timeout_match 0");
+        rapfiSend("INFO time_left 999999");
+        rapfiSend("BOARD");
+        for (let y = 0; y < SIZE; y++) {
+          for (let x = 0; x < SIZE; x++) {
+            const v = board[y * SIZE + x];
+            if (v === aiMark) rapfiSend(x + "," + y + ",1");
+            else if (v === oppMark) rapfiSend(x + "," + y + ",2");
+          }
         }
+        rapfiSend("DONE");
+      } catch (_) {
+        window.clearTimeout(timer);
+        rapfiPendingResolve = null;
+        rapfiReady = false;
+        engineLabel.textContent = "Local AI";
+        resolve(window.GomokuAI.pickBestMove(board, SIZE, aiMark, "hard"));
       }
-      rapfiSend("DONE");
     });
   }
 
@@ -312,11 +321,18 @@
         aiThinking = false;
         return;
       }
-      requestEngineMove(2, aiDiff).then(function (move) {
-        aiThinking = false;
-        if (mode !== "ai" || winnerSeat !== null || isDraw || turnSeat !== 1) return;
-        if (move) applyMoveLocal(move.x, move.y, 1);
-      });
+      requestEngineMove(2, aiDiff)
+        .then(function (move) {
+          aiThinking = false;
+          if (mode !== "ai" || winnerSeat !== null || isDraw || turnSeat !== 1) return;
+          if (move) applyMoveLocal(move.x, move.y, 1);
+        })
+        .catch(function () {
+          aiThinking = false;
+          if (mode !== "ai" || winnerSeat !== null || isDraw || turnSeat !== 1) return;
+          const fallback = window.GomokuAI.pickBestMove(board, SIZE, 2, "hard");
+          if (fallback) applyMoveLocal(fallback.x, fallback.y, 1);
+        });
     }, 120);
   }
 
