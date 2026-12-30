@@ -200,50 +200,66 @@
     return true;
   }
 
-  // Rapfi WASM Web Worker manager (falls back gracefully to local JS AI if still loading)
-  let rapfiWorker = null;
+  // Rapfi WASM direct engine manager (works inside opaque-origin sandboxed iframes without Worker SecurityError)
+  const LEVEL_CONFIG = {
+    easy:   { maxNode: 80,     maxDepth: 2,  timeoutTurn: 120 },
+    medium: { maxNode: 1200,   maxDepth: 4,  timeoutTurn: 280 },
+    hard:   { maxNode: 25000,  maxDepth: 8,  timeoutTurn: 600 },
+    master: { maxNode: 150000, maxDepth: 14, timeoutTurn: 1000 },
+  };
+  let rapfiEngine = null;
   let rapfiReady = false;
-  let rapfiReqSeq = 0;
-  const rapfiPending = new Map();
+  let rapfiPendingResolve = null;
 
-  function initRapfiWorker() {
-    if (typeof Worker === "undefined") {
+  function rapfiSend(cmd) {
+    if (rapfiEngine && typeof rapfiEngine.sendCommand === "function") {
+      rapfiEngine.sendCommand(cmd);
+    }
+  }
+
+  function initRapfiEngine() {
+    if (typeof window.Rapfi !== "function") {
       engineLabel.textContent = "Local AI";
       engineDot.classList.remove("loading");
       return;
     }
     try {
-      rapfiWorker = new Worker("./rapfi-worker.js");
-      rapfiWorker.onmessage = function (ev) {
-        const msg = ev.data || {};
-        if (msg.type === "ready") {
+      window
+        .Rapfi({
+          locateFile: function (url) {
+            if (/^rapfi.*\.data$/.test(url)) return "./rapfi.data";
+            return "./" + url;
+          },
+          wasmMemory: new WebAssembly.Memory({ initial: 1024, maximum: 4096 }),
+          onReceiveStdout: function (line) {
+            const txt = String(line || "").trim();
+            const m = /^(\d+)\s*,\s*(\d+)$/.exec(txt);
+            if (m && rapfiPendingResolve) {
+              const done = rapfiPendingResolve;
+              rapfiPendingResolve = null;
+              done({ x: Number(m[1]), y: Number(m[2]), engine: "rapfi" });
+            }
+          },
+          onReceiveStderr: function () {},
+          onExit: function () {},
+          setStatus: function () {},
+        })
+        .then(function (instance) {
+          rapfiEngine = instance;
+          rapfiSend("START 15");
+          rapfiSend("INFO rule 0");
+          rapfiSend("INFO game_type 0");
+          rapfiSend("INFO max_memory 33554432");
+          rapfiSend("INFO thread_num 1");
           rapfiReady = true;
           engineDot.classList.remove("loading");
-          engineLabel.textContent = "Rapfi NNUE · Ready";
-        } else if (msg.type === "move" && msg.requestId) {
-          const done = rapfiPending.get(msg.requestId);
-          if (done) {
-            rapfiPending.delete(msg.requestId);
-            done({ x: msg.x, y: msg.y, engine: "rapfi" });
-          }
-        } else if (msg.type === "fallback" && msg.requestId) {
-          const done = rapfiPending.get(msg.requestId);
-          if (done) {
-            rapfiPending.delete(msg.requestId);
-            done(null);
-          }
-        } else if (msg.type === "error") {
+          engineLabel.textContent = "Rapfi NNUE";
+        })
+        .catch(function () {
           rapfiReady = false;
           engineDot.classList.remove("loading");
-          engineLabel.textContent = "Local AI (Fallback)";
-        }
-      };
-      rapfiWorker.onerror = function () {
-        rapfiReady = false;
-        engineDot.classList.remove("loading");
-        engineLabel.textContent = "Local AI (Fallback)";
-      };
-      rapfiWorker.postMessage({ type: "init" });
+          engineLabel.textContent = "Local AI";
+        });
     } catch (_) {
       engineDot.classList.remove("loading");
       engineLabel.textContent = "Local AI";
@@ -251,30 +267,39 @@
   }
 
   function requestEngineMove(aiMark, difficulty) {
-    if (!rapfiReady || !rapfiWorker) {
+    if (!rapfiReady || !rapfiEngine) {
       const localMove = window.GomokuAI.pickBestMove(board, SIZE, aiMark, difficulty === "master" ? "hard" : difficulty);
       return Promise.resolve(localMove);
     }
-    const requestId = "r_" + (++rapfiReqSeq);
     return new Promise(function (resolve) {
+      const cfg = LEVEL_CONFIG[difficulty] || LEVEL_CONFIG.medium;
       const timer = window.setTimeout(function () {
-        if (!rapfiPending.has(requestId)) return;
-        rapfiPending.delete(requestId);
+        if (!rapfiPendingResolve) return;
+        rapfiPendingResolve = null;
         resolve(window.GomokuAI.pickBestMove(board, SIZE, aiMark, "hard"));
-      }, 3500);
-      rapfiPending.set(requestId, function (res) {
+      }, 2500);
+
+      rapfiPendingResolve = function (res) {
         window.clearTimeout(timer);
         if (res && board[res.y * SIZE + res.x] === 0) resolve(res);
         else resolve(window.GomokuAI.pickBestMove(board, SIZE, aiMark, "hard"));
-      });
-      rapfiWorker.postMessage({
-        type: "move",
-        requestId: requestId,
-        board: board.slice(),
-        size: SIZE,
-        aiMark: aiMark,
-        difficulty: difficulty,
-      });
+      };
+
+      const oppMark = aiMark === 1 ? 2 : 1;
+      rapfiSend("INFO max_node " + cfg.maxNode);
+      rapfiSend("INFO max_depth " + cfg.maxDepth);
+      rapfiSend("INFO timeout_turn " + cfg.timeoutTurn);
+      rapfiSend("INFO timeout_match 0");
+      rapfiSend("INFO time_left 999999");
+      rapfiSend("BOARD");
+      for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+          const v = board[y * SIZE + x];
+          if (v === aiMark) rapfiSend(x + "," + y + ",1");
+          else if (v === oppMark) rapfiSend(x + "," + y + ",2");
+        }
+      }
+      rapfiSend("DONE");
     });
   }
 
@@ -324,10 +349,10 @@
     }
   }
 
-  // Responsive high-DPI Canvas sizing
+  // Responsive high-DPI Canvas sizing (fits any viewport without overflowing header/sidebar)
   function resizeBoard() {
     const rect = boardWrap.getBoundingClientRect();
-    const side = Math.max(240, Math.floor(Math.min(rect.width, rect.height) - 4));
+    const side = Math.max(140, Math.floor(Math.min(rect.width, rect.height) - 4));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     boardPx = side;
     canvas.style.width = side + "px";
@@ -827,7 +852,7 @@
   });
 
   // Init
-  initRapfiWorker();
+  initRapfiEngine();
   btnSound.classList.toggle("active", window.GomokuAudio.isSfxEnabled());
   btnSound.textContent = window.GomokuAudio.isSfxEnabled() ? "🔊" : "🔇";
   updateStreakUI();
