@@ -61,11 +61,20 @@
 
         <div id="panel-ai" class="control-card">
           <div class="row-between">
-            <span class="label">AI Difficulty</span>
+            <span class="label">AI Engine</span>
+            <button id="btn-engine-info" type="button" class="engine-pill" title="About Rapfi AI Engine">
+              <span id="engine-dot" class="engine-dot loading"></span>
+              <span id="engine-label">Rapfi NNUE · Loading</span>
+              <span class="engine-i">ⓘ</span>
+            </button>
+          </div>
+          <div class="row-between">
+            <span class="label">Level</span>
             <div class="seg-group" id="ai-diff-group">
               <button type="button" class="seg-btn" data-diff="easy">Easy</button>
               <button type="button" class="seg-btn active" data-diff="medium">Med</button>
               <button type="button" class="seg-btn" data-diff="hard">Hard</button>
+              <button type="button" class="seg-btn" data-diff="master">Master</button>
             </div>
           </div>
           <div class="action-grid">
@@ -111,6 +120,27 @@
         </div>
       </aside>
     </main>
+  </div>
+
+  <div id="engine-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="engine-modal-title">
+    <div class="modal-card">
+      <div class="row-between">
+        <h2 id="engine-modal-title" class="modal-title">Rapfi NNUE Engine</h2>
+        <button id="btn-engine-close" type="button" class="tiny-btn">Close</button>
+      </div>
+      <p class="modal-text">
+        Solo AI and AI Hints are powered by <strong>Rapfi</strong>, a Gomocup world-champion Gomoku engine combining Alpha-Beta search, VCF threat-space search, and NNUE neural evaluation — running 100% locally in your browser via WebAssembly.
+      </p>
+      <ul class="modal-list">
+        <li><strong>Easy:</strong> 80 nodes · Depth 2 (beginner-friendly)</li>
+        <li><strong>Med:</strong> 1,200 nodes · Depth 4 (casual club)</li>
+        <li><strong>Hard:</strong> 25,000 nodes · Depth 8 (strong tactical)</li>
+        <li><strong>Master:</strong> 250,000 nodes · Depth 16 (tournament strength)</li>
+      </ul>
+      <p class="modal-footnote">
+        Open Source: Rapfi by Haobin Duan (GNU GPL-3.0, github.com/dhbloo/rapfi) · NNUE weights (CC0 1.0 Public Domain, github.com/dhbloo/rapfi-networks).
+      </p>
+    </div>
   </div>
 
   <script src="./audio.js"></script>

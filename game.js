@@ -27,6 +27,9 @@
 
   const panelAi = document.getElementById("panel-ai");
   const panelOnline = document.getElementById("panel-online");
+  const engineDot = document.getElementById("engine-dot");
+  const engineLabel = document.getElementById("engine-label");
+  const engineModal = document.getElementById("engine-modal");
   const mpStatusEl = document.getElementById("mp-status");
   const mpSpecCountEl = document.getElementById("mp-spec-count");
   const mpNameInput = document.getElementById("mp-name");
@@ -197,16 +200,99 @@
     return true;
   }
 
+  // Rapfi WASM Web Worker manager (falls back gracefully to local JS AI if still loading)
+  let rapfiWorker = null;
+  let rapfiReady = false;
+  let rapfiReqSeq = 0;
+  const rapfiPending = new Map();
+
+  function initRapfiWorker() {
+    if (typeof Worker === "undefined") {
+      engineLabel.textContent = "Local AI";
+      engineDot.classList.remove("loading");
+      return;
+    }
+    try {
+      rapfiWorker = new Worker("./rapfi-worker.js");
+      rapfiWorker.onmessage = function (ev) {
+        const msg = ev.data || {};
+        if (msg.type === "ready") {
+          rapfiReady = true;
+          engineDot.classList.remove("loading");
+          engineLabel.textContent = "Rapfi NNUE · Ready";
+        } else if (msg.type === "move" && msg.requestId) {
+          const done = rapfiPending.get(msg.requestId);
+          if (done) {
+            rapfiPending.delete(msg.requestId);
+            done({ x: msg.x, y: msg.y, engine: "rapfi" });
+          }
+        } else if (msg.type === "fallback" && msg.requestId) {
+          const done = rapfiPending.get(msg.requestId);
+          if (done) {
+            rapfiPending.delete(msg.requestId);
+            done(null);
+          }
+        } else if (msg.type === "error") {
+          rapfiReady = false;
+          engineDot.classList.remove("loading");
+          engineLabel.textContent = "Local AI (Fallback)";
+        }
+      };
+      rapfiWorker.onerror = function () {
+        rapfiReady = false;
+        engineDot.classList.remove("loading");
+        engineLabel.textContent = "Local AI (Fallback)";
+      };
+      rapfiWorker.postMessage({ type: "init" });
+    } catch (_) {
+      engineDot.classList.remove("loading");
+      engineLabel.textContent = "Local AI";
+    }
+  }
+
+  function requestEngineMove(aiMark, difficulty) {
+    if (!rapfiReady || !rapfiWorker) {
+      const localMove = window.GomokuAI.pickBestMove(board, SIZE, aiMark, difficulty === "master" ? "hard" : difficulty);
+      return Promise.resolve(localMove);
+    }
+    const requestId = "r_" + (++rapfiReqSeq);
+    return new Promise(function (resolve) {
+      const timer = window.setTimeout(function () {
+        if (!rapfiPending.has(requestId)) return;
+        rapfiPending.delete(requestId);
+        resolve(window.GomokuAI.pickBestMove(board, SIZE, aiMark, "hard"));
+      }, 3500);
+      rapfiPending.set(requestId, function (res) {
+        window.clearTimeout(timer);
+        if (res && board[res.y * SIZE + res.x] === 0) resolve(res);
+        else resolve(window.GomokuAI.pickBestMove(board, SIZE, aiMark, "hard"));
+      });
+      rapfiWorker.postMessage({
+        type: "move",
+        requestId: requestId,
+        board: board.slice(),
+        size: SIZE,
+        aiMark: aiMark,
+        difficulty: difficulty,
+      });
+    });
+  }
+
   function triggerAIMove() {
     if (mode !== "ai" || winnerSeat !== null || isDraw || turnSeat !== 1) return;
     aiThinking = true;
-    setStatus("AI is thinking...");
+    setStatus(rapfiReady ? "Rapfi NNUE is thinking..." : "AI is thinking...");
     window.setTimeout(function () {
-      aiThinking = false;
-      if (mode !== "ai" || winnerSeat !== null || isDraw || turnSeat !== 1) return;
-      const move = window.GomokuAI.pickBestMove(board, SIZE, 2, aiDiff);
-      if (move) applyMoveLocal(move.x, move.y, 1);
-    }, 220);
+      if (mode !== "ai" || winnerSeat !== null || isDraw || turnSeat !== 1) {
+        aiThinking = false;
+        return;
+      }
+      requestEngineMove(2, aiDiff).then(function (move) {
+        aiThinking = false;
+        if (mode !== "ai" || winnerSeat !== null || isDraw || turnSeat !== 1) return;
+        if (move) applyMoveLocal(move.x, move.y, 1);
+      });
+    }, 120);
   }
 
   function handleCellSelect(x, y) {
@@ -621,21 +707,31 @@
     setStatus("Move undone");
   });
 
-  // Rewarded Ad -> AI Hint!
+  // Rewarded Ad -> Rapfi NNUE AI Hint!
   document.getElementById("btn-hint").addEventListener("click", async function () {
     if (mode !== "ai" || winnerSeat !== null || isDraw || turnSeat !== 0) return;
-    setStatus("Loading AI Hint...");
+    setStatus("Loading Rapfi AI Hint...");
     const res = await ads.requestAdBreak("rewarded", "ai_hint");
     if (res.status === "skipped") {
       setStatus("Watch full ad to unlock AI Hint");
       return;
     }
-    const move = window.GomokuAI.pickBestMove(board, SIZE, 1, "hard");
+    const move = await requestEngineMove(1, "hard");
     if (move) {
       hintCell = move;
       window.GomokuAudio.playHint();
-      setStatus("AI suggests highlighted gold intersection");
+      setStatus((rapfiReady ? "Rapfi NNUE" : "AI") + " suggests highlighted gold intersection");
     }
+  });
+
+  document.getElementById("btn-engine-info").addEventListener("click", function () {
+    engineModal.classList.remove("hidden");
+  });
+  document.getElementById("btn-engine-close").addEventListener("click", function () {
+    engineModal.classList.add("hidden");
+  });
+  engineModal.addEventListener("click", function (e) {
+    if (e.target === engineModal) engineModal.classList.add("hidden");
   });
 
   async function startNewMatchWithAdGate() {
@@ -731,6 +827,7 @@
   });
 
   // Init
+  initRapfiWorker();
   btnSound.classList.toggle("active", window.GomokuAudio.isSfxEnabled());
   btnSound.textContent = window.GomokuAudio.isSfxEnabled() ? "🔊" : "🔇";
   updateStreakUI();
