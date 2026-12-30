@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #080c14;
   --surface: rgba(17, 24, 39, 0.88);
   --surface-2: rgba(30, 41, 59, 0.72);
@@ -193,30 +194,44 @@ html, body {
 .side-panel {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
   padding: 8px;
   border-radius: 14px;
   background: var(--surface);
   border: 1px solid var(--border);
 }
 
-.side-panel::-webkit-scrollbar {
-  width: 5px;
+.side-panel::-webkit-scrollbar,
+.chat-log::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
 }
 
-.side-panel::-webkit-scrollbar-track {
+.side-panel::-webkit-scrollbar-track,
+.chat-log::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.side-panel::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+.side-panel::-webkit-scrollbar-thumb,
+.chat-log::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
   border-radius: 999px;
+}
+
+.side-panel::-webkit-scrollbar-thumb:hover,
+.chat-log::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.5);
+}
+
+.side-panel::-webkit-scrollbar-button,
+.chat-log::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .mode-tabs {
